@@ -1,0 +1,350 @@
+// This is your Prisma schema file,
+// learn more about it in the docs: https://pris.ly/d/prisma-schema
+
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "sqlite"
+  url      = env("DATABASE_URL")
+}
+
+enum UserRole {
+  BUYER
+  SELLER
+  ADMIN
+  FIELD_WORKER
+}
+
+enum TimberSpecies {
+  TEAK
+  SAL
+  SHEESHAM
+  PINE
+  OAK
+  MAHOGANY
+  ROSEWOOD
+  CEDAR
+  OTHER
+}
+
+enum TimberGrade {
+  A
+  B
+  C
+  D
+  PREMIUM
+  STANDARD
+  ECONOMY
+}
+
+enum OrderStatus {
+  PENDING
+  CONFIRMED
+  PROCESSING
+  SHIPPED
+  DELIVERED
+  CANCELLED
+  REFUNDED
+}
+
+enum PaymentStatus {
+  PENDING
+  PAID
+  FAILED
+  REFUNDED
+  PARTIAL
+}
+
+enum MeasurementUnit {
+  CFT
+  CBM
+  CUBIC_FEET
+  CUBIC_METERS
+}
+
+model User {
+  id            String   @id @default(cuid())
+  email         String   @unique
+  name          String?
+  phone         String?
+  role          UserRole @default(BUYER)
+  password      String?
+  gstNumber     String?
+  panNumber     String?
+  aadharNumber  String?
+  address       String?
+  city          String?
+  state         String?
+  pincode       String?
+  isVerified    Boolean  @default(false)
+  isActive      Boolean  @default(true)
+  createdAt     DateTime @default(now())
+  updatedAt     DateTime @updatedAt
+
+  // Relations
+  business      Business?
+  products      Product[]
+  buyerOrders   Order[]       @relation("OrderBuyer")
+  sellerOrders  Order[]       @relation("OrderSeller")
+  buyerReviews  Review[]      @relation("ReviewBuyer")
+  sellerReviews Review[]      @relation("ReviewSeller")
+  measurements  Measurement[]
+  payments      Payment[]
+  
+  @@map("users")
+}
+
+model Business {
+  id          String   @id @default(cuid())
+  name        String
+  type        String   // "TIMBER_YARD", "SAWMILL", "TRADER", "MANUFACTURER"
+  description String?
+  address     String
+  city        String
+  state       String
+  pincode     String
+  phone       String
+  email       String
+  gstNumber   String?
+  licenseNumber String?
+  establishedAt DateTime?
+  isActive    Boolean  @default(true)
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+
+  // Relations
+  userId      String   @unique
+  user        User     @relation(fields: [userId], references: [id])
+  
+  inventory   Inventory[]
+  employees   Employee[]
+  suppliers   Supplier[]
+  customers   Customer[]
+  products    Product[]
+  
+  @@map("businesses")
+}
+
+model Product {
+  id            String        @id @default(cuid())
+  title         String
+  description   String?
+  species       TimberSpecies
+  grade         TimberGrade
+  length        Float         // in feet
+  diameter      Float         // in inches
+  volume        Float         // in CFT
+  volumeUnit    MeasurementUnit @default(CFT)
+  pricePerUnit  Float         // price per CFT/CBM
+  totalPrice    Float
+  stockQuantity Int           @default(1)
+  images        String?      // JSON string of image URLs
+  location      String?
+  isAvailable   Boolean       @default(true)
+  isFeatured    Boolean       @default(false)
+  views         Int           @default(0)
+  createdAt     DateTime      @default(now())
+  updatedAt     DateTime      @updatedAt
+
+  // Relations
+  sellerId      String
+  seller        User          @relation(fields: [sellerId], references: [id])
+  businessId    String?
+  business      Business?     @relation(fields: [businessId], references: [id])
+  inventory     Inventory?
+  orderItems    OrderItem[]
+  reviews       Review[]
+  
+  @@map("products")
+}
+
+model Inventory {
+  id          String   @id @default(cuid())
+  batchNumber String   @unique
+  species     TimberSpecies
+  grade       TimberGrade
+  totalPieces Int
+  totalVolume Float    // in CFT
+  location    String
+  purchasePrice Float
+  purchaseDate DateTime
+  notes       String?
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+
+  // Relations
+  businessId  String
+  business    Business @relation(fields: [businessId], references: [id])
+  productId   String?  @unique
+  product     Product? @relation(fields: [productId], references: [id])
+  
+  @@map("inventory")
+}
+
+model Order {
+  id            String       @id @default(cuid())
+  orderNumber   String       @unique
+  buyerId       String
+  sellerId      String
+  totalAmount   Float
+  subtotal      Float
+  taxAmount     Float
+  discount      Float        @default(0)
+  status        OrderStatus  @default(PENDING)
+  paymentStatus PaymentStatus @default(PENDING)
+  notes         String?
+  deliveryAddress String
+  estimatedDelivery DateTime?
+  actualDelivery DateTime?
+  createdAt     DateTime     @default(now())
+  updatedAt     DateTime     @updatedAt
+
+  // Relations
+  buyer         User         @relation("OrderBuyer", fields: [buyerId], references: [id])
+  seller        User         @relation("OrderSeller", fields: [sellerId], references: [id])
+  orderItems    OrderItem[]
+  payments      Payment[]
+  reviews       Review[]
+  
+  @@map("orders")
+}
+
+model OrderItem {
+  id          String   @id @default(cuid())
+  orderId     String
+  productId   String
+  quantity    Int
+  unitPrice   Float
+  totalPrice  Float
+  notes       String?
+  createdAt   DateTime @default(now())
+
+  // Relations
+  order       Order    @relation(fields: [orderId], references: [id])
+  product     Product  @relation(fields: [productId], references: [id])
+  
+  @@map("order_items")
+}
+
+model Payment {
+  id            String       @id @default(cuid())
+  orderId       String?
+  userId        String
+  amount        Float
+  paymentMethod String       // "UPI", "BANK_TRANSFER", "CASH", "CHEQUE"
+  transactionId String?
+  status        PaymentStatus @default(PENDING)
+  notes         String?
+  createdAt     DateTime     @default(now())
+  updatedAt     DateTime     @updatedAt
+
+  // Relations
+  order         Order?       @relation(fields: [orderId], references: [id])
+  user          User         @relation(fields: [userId], references: [id])
+  
+  @@map("payments")
+}
+
+model Review {
+  id        String   @id @default(cuid())
+  rating    Int      // 1-5
+  comment   String?
+  orderId   String?
+  productId String
+  buyerId   String
+  sellerId  String
+  isActive  Boolean  @default(true)
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  // Relations
+  order     Order?   @relation(fields: [orderId], references: [id])
+  product   Product  @relation(fields: [productId], references: [id])
+  buyer     User     @relation("ReviewBuyer", fields: [buyerId], references: [id])
+  seller    User     @relation("ReviewSeller", fields: [sellerId], references: [id])
+  
+  @@map("reviews")
+}
+
+model Measurement {
+  id          String   @id @default(cuid())
+  productId   String?
+  logId       String?
+  length      Float    // in feet
+  diameter    Float    // in inches
+  volume      Float    // in CFT
+  volumeUnit  MeasurementUnit @default(CFT)
+  imageUrl    String?  // URL of the measured image
+  gpsLocation String?  // GPS coordinates
+  accuracy    Float?   // AI measurement accuracy percentage
+  notes       String?
+  createdAt   DateTime @default(now())
+
+  // Relations
+  userId      String
+  user        User     @relation(fields: [userId], references: [id])
+  
+  @@map("measurements")
+}
+
+model Employee {
+  id          String   @id @default(cuid())
+  name        String
+  email       String?
+  phone       String
+  position    String
+  salary      Float?
+  joinDate    DateTime
+  isActive    Boolean  @default(true)
+  notes       String?
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+
+  // Relations
+  businessId  String
+  business    Business @relation(fields: [businessId], references: [id])
+  
+  @@map("employees")
+}
+
+model Supplier {
+  id          String   @id @default(cuid())
+  name        String
+  contactPerson String?
+  email       String?
+  phone       String
+  address     String?
+  gstNumber   String?
+  panNumber   String?
+  notes       String?
+  isActive    Boolean  @default(true)
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+
+  // Relations
+  businessId  String
+  business    Business @relation(fields: [businessId], references: [id])
+  
+  @@map("suppliers")
+}
+
+model Customer {
+  id          String   @id @default(cuid())
+  name        String
+  email       String?
+  phone       String
+  address     String?
+  gstNumber   String?
+  notes       String?
+  isActive    Boolean  @default(true)
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+
+  // Relations
+  businessId  String
+  business    Business @relation(fields: [businessId], references: [id])
+  
+  @@map("customers")
+}
